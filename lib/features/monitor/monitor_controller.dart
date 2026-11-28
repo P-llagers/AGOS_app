@@ -6,6 +6,7 @@ import '../../data/demo_data.dart';
 import '../../data/gateway_client.dart';
 import '../../data/local_store.dart';
 import '../../models/node_observation.dart';
+import '../../models/registered_node.dart';
 
 enum GatewayStatus { disconnected, connecting, connected, error }
 
@@ -21,6 +22,7 @@ class MonitorController extends ChangeNotifier {
   final DateTime Function() _clock;
   Uri gateway = Uri.parse('http://192.168.4.1');
   List<NodeObservation> nodes = const [];
+  List<RegisteredNode> registeredNodes = const [];
   GatewayStatus status = GatewayStatus.disconnected;
   bool isDemo = false;
   bool isSavedSnapshot = false;
@@ -42,8 +44,40 @@ class MonitorController extends ChangeNotifier {
     final saved = await store.loadGateway();
     if (saved != null) gateway = parseGatewayAddress(saved);
     nodes = List.unmodifiable(await store.loadNodes(gateway.toString()));
+    registeredNodes = List.unmodifiable(await store.loadRegisteredNodes());
     isSavedSnapshot = nodes.isNotEmpty;
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _notify());
+  }
+
+  Future<void> addRegisteredNode({
+    required String nodeId,
+    String label = '',
+  }) async {
+    final normalizedId = nodeId.trim().toUpperCase();
+    if (!RegExp(r'^[A-Za-z0-9_-]{1,16}$').hasMatch(normalizedId)) {
+      throw const FormatException(
+        'Use 1–16 letters, numbers, hyphens, or underscores.',
+      );
+    }
+    if (registeredNodes.any((n) => n.nodeId == normalizedId)) {
+      throw FormatException('Node $normalizedId is already added.');
+    }
+    final next = [
+      ...registeredNodes,
+      RegisteredNode(nodeId: normalizedId, label: label.trim(), addedAt: now),
+    ]..sort((a, b) => a.nodeId.compareTo(b.nodeId));
+    await store.saveRegisteredNodes(next);
+    if (_disposed) return;
+    registeredNodes = List.unmodifiable(next);
+    _notify();
+  }
+
+  Future<void> removeRegisteredNode(String nodeId) async {
+    final next = registeredNodes.where((n) => n.nodeId != nodeId).toList();
+    await store.saveRegisteredNodes(next);
+    if (_disposed) return;
+    registeredNodes = List.unmodifiable(next);
+    _notify();
   }
 
   Future<void> setGateway(String address) async {

@@ -144,7 +144,20 @@ void main() {
         closeTo((allFilterText.style?.fontSize ?? 14.5) * -0.01, 0.001),
       );
 
-      // Trigger explicit demo and check filter pills update
+      // Register a node offline via Add node sheet and confirm awaiting state
+      await tester.ensureVisible(find.text('Add node').first);
+      await tester.tap(find.text('Add node').first);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField).first, 'P05');
+      await tester.enterText(find.byType(TextFormField).last, 'Crew 5');
+      await tester.tap(find.text('Save node'));
+      await tester.pumpAndSettle();
+      expect(find.text('P05'), findsOneWidget);
+      expect(find.text('Crew 5'), findsOneWidget);
+      expect(find.text('AWAITING SIGNAL'), findsOneWidget);
+      expect(find.text('All 1'), findsOneWidget);
+
+      // Trigger explicit demo and check filter pills include demo + awaiting node
       await tester.ensureVisible(find.text('Explore demo'));
       await tester.tap(find.text('Explore demo'));
       await tester.pumpAndSettle();
@@ -153,7 +166,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Node A'), findsOneWidget);
-      expect(find.text('All 3'), findsOneWidget);
+      expect(find.text('All 4'), findsOneWidget);
       expect(find.text('Delayed 2'), findsOneWidget);
 
       // Switch to ALERTS tab and verify styled header, filters, and warning cards
