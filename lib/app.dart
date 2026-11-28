@@ -181,7 +181,7 @@ class _AgosAppState extends State<AgosApp> {
                         : const Color(0xFFE48C92),
                     iconColor: palette.danger,
                     textColor: palette.textPrimary,
-                    icon: Icons.wifi_off,
+                    icon: Icons.bluetooth_disabled,
                   ),
                 if (showHeaderNotices && controller.storageError != null)
                   _Notice(

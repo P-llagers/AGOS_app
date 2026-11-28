@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../data/gateway_client.dart';
 import '../../ui/agos_colors.dart';
 import '../monitor/monitor_controller.dart';
 
@@ -21,13 +20,7 @@ class GatewayScreen extends StatefulWidget {
 }
 
 class _GatewayScreenState extends State<GatewayScreen> {
-  final _form = GlobalKey<FormState>();
   final _scrollController = ScrollController();
-  final _addressFocus = FocusNode();
-  late final _address = TextEditingController(
-    text: widget.controller.gateway.toString(),
-  );
-  bool _working = false;
 
   // Local display & alert preference controls
   bool _sosSoundAndVibration = true;
@@ -39,31 +32,10 @@ class _GatewayScreenState extends State<GatewayScreen> {
   @override
   void dispose() {
     _scrollController.dispose();
-    _addressFocus.dispose();
-    _address.dispose();
     super.dispose();
   }
 
-  Future<void> _connect() async {
-    if (!_form.currentState!.validate()) return;
-    setState(() => _working = true);
-    try {
-      await widget.controller.setGateway(_address.text);
-      await widget.controller.connect();
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Connection settings could not be loaded or saved.'),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _working = false);
-    }
-  }
-
-  void _focusGatewayConfig() {
+  void _scrollToBluetoothSetup() {
     if (_scrollController.hasClients) {
       _scrollController.animateTo(
         0,
@@ -71,7 +43,16 @@ class _GatewayScreenState extends State<GatewayScreen> {
         curve: Curves.easeOut,
       );
     }
-    _addressFocus.requestFocus();
+  }
+
+  void _handleBleScanTap() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Bluetooth (BLE) scanning requires ESP32 BLE gateway firmware integration (not paired yet).',
+        ),
+      ),
+    );
   }
 
   void _cycleBatteryThreshold() {
@@ -97,10 +78,10 @@ class _GatewayScreenState extends State<GatewayScreen> {
     final label = controller.isDemo
         ? 'Demo data'
         : switch (controller.status) {
-            GatewayStatus.disconnected => 'Disconnected',
+            GatewayStatus.disconnected => 'Not paired',
             GatewayStatus.connecting => 'Connecting',
-            GatewayStatus.connected => 'Gateway connected',
-            GatewayStatus.error => 'Connection interrupted',
+            GatewayStatus.connected => 'Connected',
+            GatewayStatus.error => 'Link interrupted',
           };
     final statusColor = controller.isDemo
         ? palette.warning
@@ -111,8 +92,8 @@ class _GatewayScreenState extends State<GatewayScreen> {
             GatewayStatus.error => palette.danger,
           };
 
-    final (uplinkStatusLabel, uplinkDotColor) = switch (controller.status) {
-      GatewayStatus.connected => ('Online', palette.online),
+    final (bleStatusLabel, bleDotColor) = switch (controller.status) {
+      GatewayStatus.connected => ('Connected', palette.online),
       GatewayStatus.connecting => ('Connecting', palette.warning),
       GatewayStatus.error => ('Error', palette.danger),
       GatewayStatus.disconnected => ('Offline', palette.textLabel),
@@ -145,7 +126,7 @@ class _GatewayScreenState extends State<GatewayScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                'Local gateway connection and offline Cebu map configuration.',
+                'Purely offline Bluetooth (BLE) gateway link and Cebu offline map.',
                 style: TextStyle(
                   fontFamily: 'Barlow',
                   color: palette.textMuted,
@@ -160,11 +141,11 @@ class _GatewayScreenState extends State<GatewayScreen> {
                     children: [
                       Row(
                         children: [
-                          Icon(Icons.router_outlined, color: statusColor),
+                          Icon(Icons.bluetooth, color: statusColor),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(
-                              label,
+                              'Bluetooth (BLE) gateway · $label',
                               style: TextStyle(
                                 fontFamily: 'Barlow',
                                 fontSize: 18,
@@ -175,71 +156,36 @@ class _GatewayScreenState extends State<GatewayScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 16),
                       Text(
-                        '1. Join the gateway’s Wi-Fi in your phone settings.\n2. Enter its address below and connect.',
+                        '1. Power on the AGOS ESP32 LoRa gateway and enable Bluetooth on your phone.\n'
+                        '2. Pair directly over Bluetooth (BLE) to receive LoRa node packets in dead-zone areas.',
                         style: TextStyle(
                           fontFamily: 'Barlow',
-                          height: 1.7,
+                          height: 1.65,
                           color: palette.textMuted,
                         ),
                       ),
                       const SizedBox(height: 18),
-                      Form(
-                        key: _form,
-                        child: TextFormField(
-                          controller: _address,
-                          focusNode: _addressFocus,
-                          enabled: !_working,
-                          keyboardType: TextInputType.url,
-                          autocorrect: false,
-                          style: TextStyle(color: palette.textPrimary),
-                          decoration: const InputDecoration(
-                            labelText: 'Gateway address',
-                            hintText: 'http://192.168.4.1',
-                            prefixIcon: Icon(Icons.link),
-                          ),
-                          validator: (value) {
-                            try {
-                              parseGatewayAddress(value ?? '');
-                              return null;
-                            } on FormatException catch (error) {
-                              return error.message;
-                            }
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: 16),
                       Wrap(
                         spacing: 12,
                         runSpacing: 12,
                         children: [
                           FilledButton.icon(
-                            onPressed: _working ? null : _connect,
-                            icon: _working
-                                ? const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Colors.white,
-                                    ),
-                                  )
-                                : const Icon(Icons.wifi),
-                            label: Text(_working ? 'Connecting…' : 'Connect'),
+                            onPressed: _handleBleScanTap,
+                            icon: const Icon(Icons.bluetooth_searching),
+                            label: const Text('Scan for BLE gateway'),
                           ),
                           if (controller.isPolling)
                             OutlinedButton(
-                              onPressed: _working
-                                  ? null
-                                  : controller.disconnect,
+                              onPressed: controller.disconnect,
                               child: const Text('Disconnect'),
                             ),
                         ],
                       ),
                       const SizedBox(height: 16),
                       Text(
-                        'No internet connection is needed. The app does not change your phone’s Wi-Fi automatically.',
+                        'Purely offline design: no Wi-Fi, cellular data, or internet connection is used.',
                         style: TextStyle(
                           fontFamily: 'Barlow',
                           fontSize: 12,
@@ -278,7 +224,7 @@ class _GatewayScreenState extends State<GatewayScreen> {
                       ),
                       const SizedBox(height: 16),
                       OutlinedButton.icon(
-                        onPressed: _working ? null : controller.showDemo,
+                        onPressed: controller.showDemo,
                         icon: const Icon(Icons.science_outlined),
                         label: const Text('Load demo readings'),
                       ),
@@ -327,7 +273,7 @@ class _GatewayScreenState extends State<GatewayScreen> {
               ),
               const SizedBox(height: 18),
               Text(
-                'AGOS research prototype · Gateway firmware integration is still in development.',
+                'AGOS research prototype · ESP32 BLE gateway firmware integration is still in development.',
                 style: TextStyle(
                   fontFamily: 'Barlow',
                   fontSize: 12,
@@ -357,10 +303,9 @@ class _GatewayScreenState extends State<GatewayScreen> {
                 children: [
                   _SettingsRow(
                     title: 'Gateway',
-                    subtitle:
-                        '${controller.gateway.host} · Local Wi-Fi · $label',
+                    subtitle: 'Bluetooth (BLE) · $label',
                     trailing: InkWell(
-                      onTap: _focusGatewayConfig,
+                      onTap: _scrollToBluetoothSetup,
                       borderRadius: BorderRadius.circular(8),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
@@ -380,17 +325,17 @@ class _GatewayScreenState extends State<GatewayScreen> {
                     ),
                   ),
                   _SettingsRow(
-                    title: 'Gateway uplink',
-                    subtitle: 'Local Wi-Fi · No internet required',
+                    title: 'Bluetooth link',
+                    subtitle: 'Direct ESP32 BLE · Dead-zone offline',
                     trailing: _StatusDotText(
-                      color: uplinkDotColor,
-                      label: uplinkStatusLabel,
+                      color: bleDotColor,
+                      label: bleStatusLabel,
                     ),
                   ),
                   _SettingsRow(
-                    title: 'Local snapshot sync',
+                    title: 'Local snapshot cache',
                     subtitle:
-                        'On-device cache · ${_formatSyncTime(controller.lastSync)}',
+                        'On-device storage · ${_formatSyncTime(controller.lastSync)}',
                     trailing: _StatusDotText(
                       color: cacheDotColor,
                       label: cacheStatusLabel,

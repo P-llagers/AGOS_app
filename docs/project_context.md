@@ -9,10 +9,12 @@ measured results. Update this file when the user or implementation changes.
 ## Intended system
 
 Life-vest nodes -> direct/multi-hop LoRa -> one ESP32 + LoRa Master Gateway ->
-gateway-hosted local Wi-Fi -> Flutter app on a responder's phone.
+direct Bluetooth (BLE) -> Flutter app on a responder's phone.
 
-The rescue flow is intended to work without internet, cellular service, or a cloud
-backend. The proposal specifies local Wi-Fi, not an accepted BLE redesign.
+The rescue flow is purely offline for dead-zone areas without Wi-Fi, cellular
+data, internet, or a cloud backend. On 2026-11-28 the user explicitly selected
+direct **Bluetooth (BLE)** between the ESP32 gateway and responder phone
+(superseding the earlier proposal's local Wi-Fi AP baseline).
 Wearable nodes are intended to sense GPS, immersion, motion/orientation, SOS, and
 battery state. The proposed gateway maintains a node table and microSD CSV logs,
 even without a connected phone. The planned app includes an on-device database,

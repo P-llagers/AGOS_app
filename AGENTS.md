@@ -34,22 +34,25 @@ unimplemented. Inspect actual files and update this baseline as work changes.
 ## Intended architecture
 
 Life-vest nodes -> direct/multi-hop LoRa -> one ESP32 + LoRa Master Gateway ->
-gateway-hosted local Wi-Fi -> Flutter app on the responder's phone.
+direct Bluetooth (BLE) -> Flutter app on the responder's phone.
 
-- Local Wi-Fi is specified by the proposal (PDF pp. 5-8). BLE was only raised as
-  an earlier option in chat; the user has not selected it. Use the proposal's Wi-Fi
-  baseline unless the user changes it. Internet access is not required.
+- **2026-11-28 explicit user decision:** The app is purely offline for dead-zone
+  areas and does **not** use Wi-Fi or cellular data. The responder's phone links
+  directly to the ESP32 LoRa gateway over **Bluetooth (BLE)** (superseding the
+  original proposal's local Wi-Fi AP baseline). Internet access is never required.
 - The proposed gateway maintains a node table and logs received packets as CSV
   on microSD, including when no phone is connected. Phone disconnection must not
   gate radio reception or local logging.
 - The proposed app keeps an on-device database and pre-packaged offline map
   tiles. It displays priorities, status reasons, positions, distance, and bearing.
-  Cloud accounts, internet-hosted map tiles, and remote services must not become
-  requirements of the core rescue flow.
-- Mesh, acknowledgements, priority sensing, microSD logging, and the real ESP32
-  Wi-Fi API remain planned. The Flutter HTTP client, Python mock, and bundled
-  offline Cebu map (`assets/map_tiles/`) are implemented; neither proves hardware
-  integration. Distance/bearing and responder GPS location remain unimplemented.
+  Cloud accounts, internet-hosted map tiles, Wi-Fi, cellular data, and remote
+  services must not become requirements of the core rescue flow.
+- Mesh, acknowledgements, priority sensing, microSD logging, and the ESP32 BLE
+  GATT service + mobile BLE client remain planned. The legacy HTTP snapshot
+  client (`lib/data/gateway_client.dart`) and Python mock remain only as a
+  development test harness; the Settings UI now reflects the offline BLE link.
+  The bundled offline Cebu map (`assets/map_tiles/`) is implemented; distance/bearing
+  and responder GPS location remain unimplemented.
 
 ## Integrating with the current nodes
 

@@ -169,7 +169,7 @@ class _OfflineMapScreenState extends State<OfflineMapScreen> {
       ),
       GatewayStatus.error => (
         agosAlertRed,
-        'Gateway unavailable · Check local Wi-Fi',
+        'Gateway unavailable · Check Bluetooth link',
       ),
       GatewayStatus.disconnected => (
         agosLabelMuted,

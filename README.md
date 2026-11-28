@@ -15,17 +15,19 @@ to the separate `thesis1` project; it is optional for running this app or its de
 - Parsing of existing `AGOS,POS,v=1,...` sensor packets, GPS freshness, reception
   age, RSSI/SNR, and raw packet inspection.
 - Opt-in demo mode; simulated readings never enter the live cache.
-- Configurable gateway URL, connect/disconnect, polling, timeout/error states.
-- Persistent settings and latest readings in a local Sembast database,
-  partitioned by gateway address and available after restart.
-- A Python mock gateway and unit/widget tests.
+- Purely offline Bluetooth (BLE) gateway settings UI (no Wi-Fi or cellular data),
+  Dark/Light theme toggle (`#FF7A1A` / `#C24D08` accents), and local Sembast
+  snapshot caching.
+- Legacy HTTP snapshot client, Python mock gateway, and unit/widget tests
+  retained as a development harness until ESP32 BLE GATT firmware is integrated.
 
-**Integration boundary:** The HTTP API is a new app-side contract documented in
-[docs/gateway_protocol.md](docs/gateway_protocol.md). The ESP32 gateway does not
-implement it yet. The app does not receive LoRa directly or join Wi-Fi automatically.
-Distance, bearing, and responder phone GPS are not implemented yet. Priority and
-battery values are unavailable in current packets. Mesh, ACKs, microSD logging,
-and wearer sensing remain firmware work.
+**Integration boundary:** On 2026-11-28 the project selected direct **Bluetooth
+(BLE)** for purely offline dead-zone operation with no Wi-Fi or cellular data.
+The ESP32 BLE gateway firmware and mobile BLE plugin are not implemented yet.
+The app does not receive LoRa directly. Distance, bearing, and responder phone
+GPS are not implemented yet. Priority and battery values are unavailable in
+current packets. Mesh, ACKs, microSD logging, and wearer sensing remain firmware
+work.
 
 ## First run
 

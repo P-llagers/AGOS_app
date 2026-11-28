@@ -198,10 +198,11 @@ void main() {
         closeTo((criticalPill.style?.fontSize ?? 14.5) * -0.01, 0.001),
       );
 
-      // Switch to SETTINGS tab and verify existing content + new bottom sections & Light mode accent shift
+      // Switch to SETTINGS tab and verify offline BLE gateway setup + new bottom sections & Light mode accent shift
       await tester.tap(find.text('SETTINGS').last);
       await tester.pumpAndSettle();
-      expect(find.text('Gateway address'), findsOneWidget);
+      expect(find.text('Scan for BLE gateway'), findsOneWidget);
+      expect(find.text('Gateway address'), findsNothing);
       expect(find.text('CONNECTION'), findsOneWidget);
       expect(find.text('DISPLAY'), findsOneWidget);
       expect(find.text('SOS sound and vibration'), findsOneWidget);
