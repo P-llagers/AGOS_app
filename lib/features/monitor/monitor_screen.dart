@@ -1,10 +1,171 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/node_observation.dart';
+import '../../models/registered_node.dart';
 import '../../ui/agos_colors.dart';
 import 'monitor_controller.dart';
 
 enum _NodesFilter { all, sos, delayed }
+
+class _AddNodeSheet extends StatefulWidget {
+  const _AddNodeSheet({required this.controller});
+
+  final MonitorController controller;
+
+  @override
+  State<_AddNodeSheet> createState() => _AddNodeSheetState();
+}
+
+class _AddNodeSheetState extends State<_AddNodeSheet> {
+  final _formKey = GlobalKey<FormState>();
+  final _idController = TextEditingController();
+  final _labelController = TextEditingController();
+  String? _submitError;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _idController.dispose();
+    _labelController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _saving = true;
+      _submitError = null;
+    });
+    try {
+      await widget.controller.addRegisteredNode(
+        nodeId: _idController.text,
+        label: _labelController.text,
+      );
+      if (mounted) Navigator.of(context).pop();
+    } on FormatException catch (e) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _submitError = e.message;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _submitError = 'Node could not be saved locally.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AgosPalette.of(context);
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          MediaQuery.viewInsetsOf(context).bottom + 20,
+        ),
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'ADD NODE',
+                  style: TextStyle(
+                    fontFamily: 'Barlow Condensed',
+                    fontWeight: FontWeight.w700,
+                    fontSize: 26,
+                    letterSpacing: 26 * 0.02,
+                    color: palette.headerTitle,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Register a life-vest node offline on this device. Signal strength and GPS coordinates appear only after packets are received.',
+                  style: TextStyle(
+                    fontFamily: 'Barlow',
+                    fontSize: 13,
+                    height: 1.45,
+                    color: palette.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _idController,
+                  enabled: !_saving,
+                  textCapitalization: TextCapitalization.characters,
+                  autocorrect: false,
+                  style: TextStyle(color: palette.textPrimary),
+                  decoration: const InputDecoration(
+                    labelText: 'Node ID',
+                    hintText: 'e.g. P01 or A',
+                    prefixIcon: Icon(Icons.sensors),
+                  ),
+                  validator: (value) {
+                    final trimmed = (value ?? '').trim();
+                    if (trimmed.isEmpty) return 'Enter a node ID.';
+                    if (!RegExp(r'^[A-Za-z0-9_-]{1,16}$').hasMatch(trimmed)) {
+                      return 'Use 1–16 letters, numbers, hyphens, or underscores.';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _labelController,
+                  enabled: !_saving,
+                  style: TextStyle(color: palette.textPrimary),
+                  decoration: const InputDecoration(
+                    labelText: 'Wearer or vest label (optional)',
+                    hintText: 'e.g. Crew 1 · Life Vest #1',
+                    prefixIcon: Icon(Icons.badge_outlined),
+                  ),
+                ),
+                if (_submitError != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    _submitError!,
+                    style: TextStyle(
+                      fontFamily: 'Barlow',
+                      fontSize: 13,
+                      color: palette.danger,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    OutlinedButton(
+                      onPressed: _saving
+                          ? null
+                          : () => Navigator.of(context).pop(),
+                      child: const Text('Cancel'),
+                    ),
+                    const SizedBox(width: 10),
+                    FilledButton.icon(
+                      onPressed: _saving ? null : _submit,
+                      icon: const Icon(Icons.add, size: 18),
+                      label: Text(_saving ? 'Saving…' : 'Save node'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class MonitorScreen extends StatefulWidget {
   const MonitorScreen({
@@ -22,6 +183,20 @@ class MonitorScreen extends StatefulWidget {
 class _MonitorScreenState extends State<MonitorScreen> {
   _NodesFilter _filter = _NodesFilter.all;
 
+  Future<void> _openAddNodeSheet(BuildContext context) async {
+    final palette = AgosPalette.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: palette.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        side: BorderSide(color: palette.borderBright),
+      ),
+      builder: (_) => _AddNodeSheet(controller: widget.controller),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = AgosPalette.of(context);
@@ -29,12 +204,22 @@ class _MonitorScreenState extends State<MonitorScreen> {
     final now = controller.now;
     final nodes = [...controller.nodes]
       ..sort((a, b) => a.packet.nodeId.compareTo(b.packet.nodeId));
+    final registered = controller.registeredNodes;
+    final registeredById = {for (final r in registered) r.nodeId: r};
+    final activeIds = {for (final n in nodes) n.packet.nodeId};
+    final awaitingRegistered = registered
+        .where((r) => !activeIds.contains(r.nodeId))
+        .toList();
+
     final delayedNodes = nodes.where((n) => !n.hasCurrentFix(now)).toList();
     final filteredNodes = switch (_filter) {
       _NodesFilter.all => nodes,
       _NodesFilter.sos => const <NodeObservation>[],
       _NodesFilter.delayed => delayedNodes,
     };
+    final filteredAwaiting = _filter == _NodesFilter.all
+        ? awaitingRegistered
+        : const <RegisteredNode>[];
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
@@ -44,60 +229,60 @@ class _MonitorScreenState extends State<MonitorScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(22),
-                decoration: BoxDecoration(
-                  color: palette.surface,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: palette.borderBright),
+              // Hide setup hero once a gateway is already set up/active.
+              if (!controller.isPolling &&
+                  controller.status != GatewayStatus.connected) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(22),
+                  decoration: BoxDecoration(
+                    color: palette.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: palette.borderBright),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'ON THE WATER. WITHIN REACH.',
+                        style: TextStyle(
+                          fontFamily: 'Barlow',
+                          color: palette.online,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.6,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Every signal matters.',
+                        style: TextStyle(
+                          fontFamily: 'Barlow',
+                          color: palette.textPrimary,
+                          fontSize: 26,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _feedLabel(controller),
+                        style: TextStyle(
+                          fontFamily: 'Barlow',
+                          color: palette.textMuted,
+                          height: 1.5,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        onPressed: widget.onGateway,
+                        icon: const Icon(Icons.bluetooth, size: 18),
+                        label: const Text('Set up gateway'),
+                      ),
+                    ],
+                  ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'ON THE WATER. WITHIN REACH.',
-                      style: TextStyle(
-                        fontFamily: 'Barlow',
-                        color: palette.online,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.6,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Every signal matters.',
-                      style: TextStyle(
-                        fontFamily: 'Barlow',
-                        color: palette.textPrimary,
-                        fontSize: 26,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _feedLabel(controller),
-                      style: TextStyle(
-                        fontFamily: 'Barlow',
-                        color: palette.textMuted,
-                        height: 1.5,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: widget.onGateway,
-                      icon: const Icon(Icons.router_outlined, size: 18),
-                      label: Text(
-                        controller.isPolling
-                            ? 'View gateway'
-                            : 'Set up gateway',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
+                const SizedBox(height: 18),
+              ],
               Row(
                 children: [
                   Expanded(
@@ -156,19 +341,25 @@ class _MonitorScreenState extends State<MonitorScreen> {
                   height: 1.5,
                 ),
               ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () => _openAddNodeSheet(context),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Add node'),
+              ),
               const SizedBox(height: 16),
               if (nodes.isEmpty)
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(28),
+                    padding: const EdgeInsets.all(24),
                     child: Column(
                       children: [
                         Icon(
                           Icons.sensors_off,
-                          size: 40,
+                          size: 38,
                           color: palette.textMuted,
                         ),
-                        const SizedBox(height: 14),
+                        const SizedBox(height: 12),
                         Text(
                           'Waiting for the first signal',
                           style: TextStyle(
@@ -188,7 +379,7 @@ class _MonitorScreenState extends State<MonitorScreen> {
                             height: 1.5,
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 14),
                         OutlinedButton.icon(
                           onPressed: controller.showDemo,
                           icon: const Icon(Icons.science_outlined),
@@ -206,6 +397,8 @@ class _MonitorScreenState extends State<MonitorScreen> {
                       node: node,
                       now: now,
                       isDemo: controller.isDemo,
+                      registeredLabel:
+                          registeredById[node.packet.nodeId]?.label,
                     ),
                   ),
               const SizedBox(height: 14),
@@ -218,18 +411,22 @@ class _MonitorScreenState extends State<MonitorScreen> {
                 ),
               ),
 
-              // Tactical NODES directory & filter section added at the bottom
+              // Tactical NODES directory & filter section at the bottom
               const SizedBox(height: 24),
               Divider(height: 1, color: palette.border),
               const SizedBox(height: 22),
               _TacticalNodesSection(
-                allCount: nodes.length,
+                allCount: nodes.length + awaitingRegistered.length,
                 sosCount: 0,
                 delayedCount: delayedNodes.length,
                 filter: _filter,
                 onFilterChanged: (next) => setState(() => _filter = next),
                 updatedLabel: _updatedTimestampLabel(controller),
                 filteredNodes: filteredNodes,
+                awaitingRegistered: filteredAwaiting,
+                registeredById: registeredById,
+                onAddNode: () => _openAddNodeSheet(context),
+                onRemoveRegistered: (id) => controller.removeRegisteredNode(id),
                 now: now,
                 isDemo: controller.isDemo,
               ),
@@ -283,6 +480,10 @@ class _TacticalNodesSection extends StatelessWidget {
     required this.onFilterChanged,
     required this.updatedLabel,
     required this.filteredNodes,
+    required this.awaitingRegistered,
+    required this.registeredById,
+    required this.onAddNode,
+    required this.onRemoveRegistered,
     required this.now,
     required this.isDemo,
   });
@@ -294,6 +495,10 @@ class _TacticalNodesSection extends StatelessWidget {
   final ValueChanged<_NodesFilter> onFilterChanged;
   final String updatedLabel;
   final List<NodeObservation> filteredNodes;
+  final List<RegisteredNode> awaitingRegistered;
+  final Map<String, RegisteredNode> registeredById;
+  final VoidCallback onAddNode;
+  final ValueChanged<String> onRemoveRegistered;
   final DateTime now;
   final bool isDemo;
 
@@ -354,6 +559,7 @@ class _TacticalNodesSection extends StatelessWidget {
         Wrap(
           spacing: 10,
           runSpacing: 10,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             _NodesFilterPill(
               label: 'All $allCount',
@@ -370,18 +576,78 @@ class _TacticalNodesSection extends StatelessWidget {
               selected: filter == _NodesFilter.delayed,
               onTap: () => onFilterChanged(_NodesFilter.delayed),
             ),
+            _AddNodePillButton(onTap: onAddNode),
           ],
         ),
         const SizedBox(height: 18),
-        if (filteredNodes.isEmpty)
-          _TacticalEmptyCard(filter: filter, allCount: allCount)
-        else
+        if (filteredNodes.isEmpty && awaitingRegistered.isEmpty)
+          _TacticalEmptyCard(
+            filter: filter,
+            allCount: allCount,
+            onAddNode: onAddNode,
+          )
+        else ...[
           for (final node in filteredNodes)
             Padding(
               padding: const EdgeInsets.only(bottom: 14),
-              child: _TacticalNodeCard(node: node, now: now, isDemo: isDemo),
+              child: _TacticalNodeCard(
+                node: node,
+                now: now,
+                isDemo: isDemo,
+                registeredLabel: registeredById[node.packet.nodeId]?.label,
+              ),
             ),
+          for (final reg in awaitingRegistered)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: _RegisteredAwaitingCard(
+                node: reg,
+                onRemove: () => onRemoveRegistered(reg.nodeId),
+              ),
+            ),
+        ],
       ],
+    );
+  }
+}
+
+class _AddNodePillButton extends StatelessWidget {
+  const _AddNodePillButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AgosPalette.of(context);
+    const buttonFontSize = 14.5;
+
+    return Material(
+      color: palette.accent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(24),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: const [
+              Icon(Icons.add, size: 16, color: Colors.white),
+              SizedBox(width: 5),
+              Text(
+                'Add node',
+                style: TextStyle(
+                  fontFamily: 'Barlow Semi Condensed',
+                  fontWeight: FontWeight.w500,
+                  fontSize: buttonFontSize,
+                  letterSpacing: buttonFontSize * -0.01,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -432,11 +698,127 @@ class _NodesFilterPill extends StatelessWidget {
   }
 }
 
+class _RegisteredAwaitingCard extends StatelessWidget {
+  const _RegisteredAwaitingCard({required this.node, required this.onRemove});
+
+  final RegisteredNode node;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AgosPalette.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
+      decoration: BoxDecoration(
+        color: palette.surfaceAlt,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: palette.borderBright, width: 1.1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      node.nodeId,
+                      style: TextStyle(
+                        fontFamily: 'Barlow Condensed',
+                        fontWeight: FontWeight.w700,
+                        fontSize: 25,
+                        letterSpacing: 0.5,
+                        color: palette.headerTitle,
+                      ),
+                    ),
+                    if (node.label.isNotEmpty)
+                      Text(
+                        node.label,
+                        style: TextStyle(
+                          fontFamily: 'Barlow',
+                          fontSize: 13,
+                          color: palette.textMuted,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: palette.pillBg,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: palette.borderBright, width: 1),
+                ),
+                child: Text(
+                  'AWAITING SIGNAL',
+                  style: TextStyle(
+                    fontFamily: 'Barlow Semi Condensed',
+                    fontWeight: FontWeight.w600,
+                    fontSize: 11.5,
+                    letterSpacing: 0.5,
+                    color: palette.textMuted,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Remove node',
+                onPressed: onRemove,
+                icon: Icon(
+                  Icons.delete_outline,
+                  size: 19,
+                  color: palette.textLabel,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const Row(
+            children: [
+              Expanded(
+                child: _TacticalStatColumn(label: 'LAST HOP', value: '—'),
+              ),
+              Expanded(
+                child: _TacticalStatColumn(label: 'SIGNAL', value: '—'),
+              ),
+              Expanded(
+                child: _TacticalStatColumn(label: 'BATTERY', value: 'N/A'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Registered locally · No LoRa packets received yet',
+            style: TextStyle(
+              fontFamily: 'Barlow',
+              fontWeight: FontWeight.w500,
+              fontSize: 13,
+              color: palette.textLabel,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _TacticalEmptyCard extends StatelessWidget {
-  const _TacticalEmptyCard({required this.filter, required this.allCount});
+  const _TacticalEmptyCard({
+    required this.filter,
+    required this.allCount,
+    required this.onAddNode,
+  });
 
   final _NodesFilter filter;
   final int allCount;
+  final VoidCallback onAddNode;
 
   @override
   Widget build(BuildContext context) {
@@ -444,7 +826,7 @@ class _TacticalEmptyCard extends StatelessWidget {
     final (title, body) = switch (filter) {
       _NodesFilter.all => (
         'No nodes recorded',
-        'Live or simulated node status cards will appear here once packets are received.',
+        'Add a life-vest node offline or connect to a gateway to see live status cards here.',
       ),
       _NodesFilter.sos => (
         'No active SOS alerts',
@@ -489,6 +871,14 @@ class _TacticalEmptyCard extends StatelessWidget {
               color: palette.textMuted,
             ),
           ),
+          if (filter == _NodesFilter.all) ...[
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: onAddNode,
+              icon: const Icon(Icons.add, size: 17),
+              label: const Text('Add node'),
+            ),
+          ],
         ],
       ),
     );
@@ -500,11 +890,13 @@ class _TacticalNodeCard extends StatelessWidget {
     required this.node,
     required this.now,
     required this.isDemo,
+    this.registeredLabel,
   });
 
   final NodeObservation node;
   final DateTime now;
   final bool isDemo;
+  final String? registeredLabel;
 
   String _formatCoord(double lat, double lon) {
     final ns = lat >= 0 ? 'N' : 'S';
@@ -538,17 +930,31 @@ class _TacticalNodeCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Flexible(
-                child: Text(
-                  isDemo
-                      ? 'NODE ${node.packet.nodeId} (DEMO)'
-                      : 'NODE ${node.packet.nodeId}',
-                  style: TextStyle(
-                    fontFamily: 'Barlow Condensed',
-                    fontWeight: FontWeight.w700,
-                    fontSize: 25,
-                    letterSpacing: 0.5,
-                    color: palette.headerTitle,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isDemo
+                          ? 'NODE ${node.packet.nodeId} (DEMO)'
+                          : 'NODE ${node.packet.nodeId}',
+                      style: TextStyle(
+                        fontFamily: 'Barlow Condensed',
+                        fontWeight: FontWeight.w700,
+                        fontSize: 25,
+                        letterSpacing: 0.5,
+                        color: palette.headerTitle,
+                      ),
+                    ),
+                    if (registeredLabel != null && registeredLabel!.isNotEmpty)
+                      Text(
+                        registeredLabel!,
+                        style: TextStyle(
+                          fontFamily: 'Barlow',
+                          fontSize: 13,
+                          color: palette.textMuted,
+                        ),
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(width: 10),
@@ -740,10 +1146,12 @@ class _NodeCard extends StatelessWidget {
     required this.node,
     required this.now,
     required this.isDemo,
+    this.registeredLabel,
   });
   final NodeObservation node;
   final DateTime now;
   final bool isDemo;
+  final String? registeredLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -786,7 +1194,9 @@ class _NodeCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Node ${node.packet.nodeId}',
+                        registeredLabel != null && registeredLabel!.isNotEmpty
+                            ? 'Node ${node.packet.nodeId} · $registeredLabel'
+                            : 'Node ${node.packet.nodeId}',
                         style: TextStyle(
                           fontFamily: 'Barlow',
                           fontWeight: FontWeight.w700,
