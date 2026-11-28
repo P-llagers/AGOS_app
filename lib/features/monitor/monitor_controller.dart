@@ -109,8 +109,7 @@ class MonitorController extends ChangeNotifier {
     } catch (_) {
       if (!_isCurrent(generation)) return;
       status = GatewayStatus.error;
-      error =
-          'Gateway unavailable. Check Wi-Fi and the gateway address. Retrying…';
+      error = 'Gateway unavailable. Check Bluetooth connection and gateway power. Retrying…';
     } finally {
       if (_activeRequest == generation) _activeRequest = null;
       _notify();
